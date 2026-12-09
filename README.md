@@ -1,9 +1,14 @@
 # Starter : supervision des constantes vitales
 
-Monorepo de départ pour l'exercice technique : une API **NestJS** et une application web
-**Angular**, avec **PostgreSQL** et le **simulateur de moniteurs** (broker MQTT inclus). Il fournit
-la structure de base pour que vous puissiez vous concentrer sur l'implémentation. Il ne contient
-**ni client MQTT, ni ORM, ni stockage** : c'est à vous de les construire.
+Monorepo de départ commun à nos exercices techniques : une API **NestJS** et une application web
+**Angular**, avec **PostgreSQL** et un **simulateur de moniteurs** (broker MQTT inclus), le tout
+prêt à lancer en local.
+
+> **Ce que vous devez faire est décrit dans l'énoncé reçu par e-mail.** Ce dépôt ne fait que
+> fournir l'environnement de départ : suivez votre énoncé, il prime sur ce README.
+
+État actuel : l'API expose seulement `GET /api/health`, le web affiche l'état de l'API, et aucune
+connexion MQTT ni accès à la base de données n'est encore en place.
 
 ## Démarrage en 5 minutes
 
@@ -79,8 +84,7 @@ topics.allVitals;            // 'monitors/+/vitals'
 topics.commands('MON-002');  // 'monitors/MON-002/commands'
 ```
 
-Le paquet ne contient que des types et des noms de topics : la connexion MQTT, la validation des
-messages reçus et le stockage restent à votre charge.
+Le paquet ne contient que des types et des noms de topics, aucun client MQTT.
 
 ### Thème des maquettes
 
@@ -94,7 +98,7 @@ Les couleurs, la typographie et les espacements des maquettes sont dans
 .card--alarm { border-color: var(--color-alarm); }
 ```
 
-Vous êtes libre de les modifier ou d'utiliser une bibliothèque de composants.
+Ils sont modifiables librement.
 
 ## Commandes utiles
 
@@ -114,10 +118,9 @@ console Angular affiche `http proxy error ... ECONNREFUSED`.
 
 ## Conventions déjà en place
 
-- **Base de données : à vous de choisir.** Aucun ORM ni driver n'est installé. Choisissez celui
-  que vous préférez (Prisma, TypeORM, Drizzle, MikroORM, `pg`…) et expliquez pourquoi dans votre
-  README. Les paramètres de connexion sont dans `.env.example` (`DB_*` ou `DATABASE_URL`). Le
-  schéma doit évoluer par migrations versionnées.
+- **Base de données** : PostgreSQL est fourni par `docker-compose.yml` et les paramètres de
+  connexion sont dans `.env.example` (`DB_*` ou `DATABASE_URL`). Aucun ORM ni driver n'est
+  installé : le choix est libre.
 - **Erreurs** : une erreur inattendue renvoie un message générique et un `correlationId` ; le
   détail va uniquement dans les logs du serveur (`apps/api/src/common/all-exceptions.filter.ts`).
 - Le code, les commentaires et la documentation technique sont **en anglais** ; l'interface

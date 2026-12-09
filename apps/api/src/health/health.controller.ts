@@ -8,7 +8,7 @@ export interface HealthStatus {
 
 @Controller('health')
 export class HealthController {
-  // TODO (candidate): also report the state of your dependencies (database, MQTT…).
+  // Reports that the process is up. It does not check any dependency yet.
   @Get()
   check(): HealthStatus {
     return {

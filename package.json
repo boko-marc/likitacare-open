@@ -1,7 +1,7 @@
 {
   "name": "vitals-monitoring-starter",
   "private": true,
-  "description": "Starter monorepo (NestJS API + Angular web) for the vital signs monitoring exercise.",
+  "description": "Starter monorepo (NestJS API + Angular web) for the vital signs monitoring technical exercises.",
   "workspaces": [
     "packages/contracts",
     "apps/api",

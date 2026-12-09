@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks that your machine is ready for the exercise: npm run check-env
+// Checks that your machine is ready: npm run check-env
 // No dependencies: Node built-ins only.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -191,5 +191,5 @@ const width = Math.max(...results.map((r) => r.label.length));
 console.log('\nEnvironment check\n');
 for (const r of results) console.log(`  ${icon[r.status]} ${r.label.padEnd(width)}  ${r.detail}`);
 const failures = results.filter((r) => r.status === 'fail').length;
-console.log(failures === 0 ? '\nAll set. Have a good exercise!\n' : `\n${failures} problem(s) to fix before you start.\n`);
+console.log(failures === 0 ? '\nAll set.\n' : `\n${failures} problem(s) to fix before you start.\n`);
 process.exit(failures === 0 ? 0 : 1);
