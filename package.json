@@ -3,6 +3,7 @@
   "private": true,
   "description": "Starter monorepo (NestJS API + Angular web) for the vital signs monitoring exercise.",
   "workspaces": [
+    "packages/contracts",
     "apps/api",
     "apps/web"
   ],
@@ -13,10 +14,11 @@
     "dev": "concurrently -k -n api,web -c blue,magenta \"npm:start:api\" \"npm:start:web\"",
     "start:api": "npm run start:dev -w @starter/api",
     "start:web": "npm run start -w @starter/web",
-    "build": "npm run build --workspaces",
+    "build": "npm run build --workspaces --if-present",
     "lint": "npm run lint -w @starter/api",
     "test": "npm run test -w @starter/api && npm run test -w @starter/web -- --watch=false",
-    "test:e2e": "npm run test:e2e -w @starter/api"
+    "test:e2e": "npm run test:e2e -w @starter/api",
+    "check-env": "node scripts/check-env.mjs"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,

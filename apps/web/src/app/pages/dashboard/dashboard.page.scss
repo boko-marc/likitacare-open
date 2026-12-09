@@ -1,11 +1,13 @@
+@use 'tokens' as t;
+
 .status {
   display: inline-block;
-  margin-bottom: 1.5rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  background: #e4e7eb;
-  &[data-state='online'] { background: #d1fae5; }
-  &[data-state='degraded'], &[data-state='offline'] { background: #fde68a; }
+  margin-bottom: t.$space-6;
+  padding: t.$space-2 t.$space-3;
+  border-radius: t.$radius-sm;
+  background: var(--color-stopped-soft);
+  &[data-state='online'] { background: var(--color-stable-soft); color: var(--color-stable); }
+  &[data-state='degraded'], &[data-state='offline'] { background: var(--color-technical-soft); }
 }
 .monitors h2 { margin-top: 0; }
-.empty { color: #52606d; }
+.empty { color: var(--color-text-muted); }
