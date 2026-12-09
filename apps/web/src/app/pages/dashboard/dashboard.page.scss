@@ -1,0 +1,11 @@
+.status {
+  display: inline-block;
+  margin-bottom: 1.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: #e4e7eb;
+  &[data-state='online'] { background: #d1fae5; }
+  &[data-state='degraded'], &[data-state='offline'] { background: #fde68a; }
+}
+.monitors h2 { margin-top: 0; }
+.empty { color: #52606d; }

@@ -1,0 +1,22 @@
+# Local development database. The API and the web app run on your machine
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-starter}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-starter}
+      POSTGRES_DB: ${DB_NAME:-starter}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
