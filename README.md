@@ -1,127 +1,156 @@
-# Starter : supervision des constantes vitales
+# LikitaCare Open — DevOps Exercise
 
-Monorepo de départ commun à nos exercices techniques : une API **NestJS** et une application web
-**Angular**, avec **PostgreSQL** et un **simulateur de moniteurs** (broker MQTT inclus), le tout
-prêt à lancer en local.
+GitHub repository: [boko-marc/likitacare-open](https://github.com/boko-marc/likitacare-open)
 
-> **Ce que vous devez faire est décrit dans l'énoncé reçu par e-mail.** Ce dépôt ne fait que
-> fournir l'environnement de départ : suivez votre énoncé, il prime sur ce README.
+This project is based on the [provided starter repository](https://gitlab.com/maitre.imms/likitacare-open).
 
-État actuel : l'API expose seulement `GET /api/health`, le web affiche l'état de l'API, et aucune
-connexion MQTT ni accès à la base de données n'est encore en place.
+## Scope
 
-## Démarrage en 5 minutes
+This repository packages the NestJS API and Angular web application, and adds centralized
+logging, Grafana dashboards and an example GitLab CI/CD pipeline. PostgreSQL and the monitor
+simulator are intentionally not started or integrated: they are outside the scope of this exercise.
 
-Prérequis : **Node.js 24+** (avec npm 11) et **Docker** (avec Docker Compose).
+## Architecture
+
+```text
+Browser ── HTTP :4200 ──> Nginx serving Angular
+                              │ /api/*
+                              ▼
+                         NestJS API :3000
+                              │ container stdout/stderr
+                              ▼
+Docker socket ──> Grafana Alloy ──> Loki ──> Grafana
+```
+
+- **API:** multi-stage Node.js Alpine image running as a non-root user. The health endpoint is
+  `GET /api/health`.
+- **Web:** Angular production build served by unprivileged Nginx. Nginx proxies `/api/` requests
+  to the API service over the Compose network. It uses Docker's internal DNS resolver so it can
+  follow API container IP changes.
+- **Logging:** Alloy discovers the `api` and `web` containers, collects their Docker logs, removes
+  ANSI color codes and extracts NestJS log levels before sending entries to Loki.
+- **Grafana:** its Loki data source, API logs dashboard and API error alert are provisioned from
+  files under `monitoring/grafana/`.
+
+## Run with Docker Compose
+
+Requirements: Docker Engine and the Docker Compose v2 plugin. No `.env` file is required for the
+default ports.
 
 ```bash
-cp .env.example .env          # 1. configuration (les valeurs par défaut fonctionnent)
-npm ci                        # 2. dépendances
-docker compose up -d          # 3. PostgreSQL + simulateur de moniteurs
-npm run check-env             # 4. vérifie Node, Docker, la base, le broker et l'arrivée des données
-npm run dev                   # 5. API + web, avec rechargement automatique
+docker compose up --build -d
+docker compose ps
 ```
 
-Ouvrez http://localhost:4200 : la page doit afficher « Serveur connecté ».
+Open the following URLs:
 
-### Ports
-
-| Service | Adresse | Rôle |
+| Service | URL | Notes |
 |---|---|---|
-| Web (Angular) | http://localhost:4200 | Interface ; `/api` est transmis à l'API |
-| API (NestJS) | http://localhost:3000/api/health | Votre backend |
-| PostgreSQL | `localhost:5432` (starter / starter / starter) | Votre base |
-| Broker MQTT (TCP) | `mqtt://localhost:1883` | Données, alarmes, commandes |
-| Broker MQTT (WebSocket) | `ws://localhost:9001` | Même broker, pour un navigateur |
-| Simulateur (HTTP) | http://localhost:8080/monitors | État des 5 moniteurs, pour déboguer |
+| Angular web app | <http://localhost:4200> | `/api/` requests are proxied to NestJS |
+| API health | <http://localhost:3000/api/health> | Also available through <http://localhost:4200/api/health> |
+| Grafana | <http://localhost:3001> | Anonymous Viewer access for local demonstration |
 
-### Exemple de message
 
-Chaque moniteur publie toutes les 200 ms sur `monitors/MON-001/vitals` :
+The host ports for the API, web app and Grafana can be changed with `API_HOST_PORT`, `WEB_PORT`
+and `GRAFANA_PORT`. For example:
 
-```json
-{
-  "deviceId": "MON-001",
-  "patientId": "PAT-0001",
-  "sequence": 1042,
-  "timestamp": "2026-12-09T10:15:30.200Z",
-  "scenario": "normal",
-  "spo2": { "value": 97, "unit": "%" },
-  "temperature": { "value": 36.9, "unit": "°C" }
-}
+```bash
+WEB_PORT=4300 GRAFANA_PORT=3010 docker compose up --build -d
 ```
 
-Les alarmes arrivent sur `monitors/{deviceId}/alerts` et les commandes partent sur
-`monitors/{deviceId}/commands`. Tous les messages, commandes et scénarios
-sont décrits dans [`docs/SIMULATEUR.md`](docs/SIMULATEUR.md).
+Stop the stack with:
 
-## Contenu
-
-```
-apps/
-  api/   NestJS 12, configuration par variables d'environnement, filtre d'erreurs générique, GET /api/health
-  web/   Angular 22 (standalone, signals, zoneless), page d'accueil vide, proxy /api -> API
-         src/styles/    thème des maquettes : variables SCSS et CSS (couleurs, typographie, espacements)
-         public/sounds/ sons d'alarme (alarm-critical.wav, alarm-technical.wav), servis sous /sounds/
-packages/
-  contracts/   types TypeScript des messages MQTT et des topics (@starter/contracts)
-docs/
-  SIMULATEUR.md   documentation du simulateur : topics, messages, commandes, scénarios
-scripts/
-  check-env.mjs   vérification de l'environnement (npm run check-env)
-docker-compose.yml   PostgreSQL 17 + simulateur de moniteurs
-.env.example         configuration (copier en .env, ne jamais commiter .env)
+```bash
+docker compose down
 ```
 
-### Types des messages : `@starter/contracts`
+## Logs, dashboard and alert
 
-Utilisables dans l'API comme dans le web, pour ne pas se tromper de format :
+In Grafana, open the provisioned **API logs** dashboard to inspect API log entries and filter by
+level. Alloy adds the `service` and `level` labels used by the dashboard and alert.
 
-```ts
-import { topics, type VitalsMessage, type AlertMessage, type Command } from '@starter/contracts';
+The provisioned alert **More than 5 API errors in 1 minute** evaluates the Loki query once per
+minute and enters the alerting state when the API has more than five `ERROR` log entries in that
+window. The alert state is visible in Grafana; no email, chat or webhook notification destination
+is configured.
 
-topics.allVitals;            // 'monitors/+/vitals'
-topics.commands('MON-002');  // 'monitors/MON-002/commands'
+## Local development and tests
+
+Requirements: Node.js 24 or newer and npm.
+
+```bash
+npm ci
+npm run dev
 ```
 
-Le paquet ne contient que des types et des noms de topics, aucun client MQTT.
+The development server serves Angular on port 4200 and proxies `/api` to the API on port 3000.
+Useful checks:
 
-### Thème des maquettes
-
-Les couleurs, la typographie et les espacements des maquettes sont dans
-`apps/web/src/styles/_tokens.scss`, et disponibles en variables CSS (`var(--color-alarm)`) :
-
-```scss
-@use 'tokens' as t;
-
-.card { padding: t.$space-4; border-radius: t.$radius-md; }
-.card--alarm { border-color: var(--color-alarm); }
+```bash
+npm run lint
+npm test
+npm run test:e2e
+npm run build
 ```
 
-Ils sont modifiables librement.
+## GitLab CI/CD
 
-## Commandes utiles
+The pipeline in [`.gitlab-ci.yml`](.gitlab-ci.yml) runs only for a **push to `main`**:
 
-| Commande | Rôle |
-|---|---|
-| `npm run dev` | Lance l'API et le web ensemble (rechargement automatique) |
-| `npm run check-env` | Vérifie l'environnement (Node, Docker, base, broker, données) |
-| `npm run build` | Build de l'API et du web |
-| `npm run lint` | Lint de l'API |
-| `npm test` | Tests unitaires API + web |
-| `npm run test:e2e` | Tests e2e de l'API |
-| `docker compose logs -f simulator` | Journaux du simulateur |
+1. **Validate and lint:** run the API lint and validate the Compose configuration.
+2. **Test:** run unit/e2e tests and start the API in Docker to check `/api/health`.
+3. **Build:** build and archive the API and web images with Docker Hub-style tags.
+4. **Scan:** run Trivy against both image archives; HIGH and CRITICAL vulnerabilities fail the job.
+5. **Deploy example:** load and verify the scanned images. Docker Hub push and SSH/Compose commands
+   are examples in comments and are not executed, so no remote deployment takes place.
 
-Vous pouvez aussi lancer chaque application séparément : `npm run start:api` puis
-`npm run start:web`. Si l'API n'est pas démarrée, la page affiche le message d'incident et la
-console Angular affiche `http proxy error ... ECONNREFUSED`.
+The Docker jobs use Docker-in-Docker and therefore require a GitLab Runner configured to allow
+privileged jobs. The pipeline has not been run on a GitLab runner or validated with GitLab CI Lint.
 
-## Conventions déjà en place
+## Design choices and known limitations
 
-- **Base de données** : PostgreSQL est fourni par `docker-compose.yml` et les paramètres de
-  connexion sont dans `.env.example` (`DB_*` ou `DATABASE_URL`). Aucun ORM ni driver n'est
-  installé : le choix est libre.
-- **Erreurs** : une erreur inattendue renvoie un message générique et un `correlationId` ; le
-  détail va uniquement dans les logs du serveur (`apps/api/src/common/all-exceptions.filter.ts`).
-- Le code, les commentaires et la documentation technique sont **en anglais** ; l'interface
-  utilisateur est **en français**.
+- Both application images use multi-stage builds; the runtime containers run as non-root users.
+- Application logs go to stdout/stderr so the container logging collector can gather them.
+- Grafana and Loki ports are bound to `127.0.0.1`. Grafana anonymous access is enabled for local
+  demonstration only; do not expose this configuration to the Internet.
+- Alloy needs access to `/var/run/docker.sock` for Docker discovery. The Docker socket is a
+  sensitive host interface and should be restricted or replaced with a safer collection method
+  in a production environment.
+- An Nginx `502 Bad Gateway` was observed after the API container's IP changed. Nginx had cached
+  the old service address. Dynamic DNS resolution was added and verified: the web proxy then
+  returned `200 OK` from `/api/health`.
+
+## Future improvements
+
+### Angular runtime configuration
+
+Angular environment files are normally included in the JavaScript bundle at build time. If a
+future deployment needs to change a public setting, such as the API base URL, without rebuilding
+the image, the web server can serve a small `runtime-config.js` file before Angular starts:
+
+```js
+window.__APP_CONFIG__ = {
+  apiBaseUrl: "/api",
+  paymentAPI: "paystack.com"
+};
+```
+
+Angular can read this global through a typed configuration service or an `InjectionToken`. The
+container entrypoint could generate the file from environment variables when the container starts.
+This keeps one built image usable in multiple environments. Values exposed on `window` are visible
+to every browser user, so they must never contain passwords, tokens or other secrets.
+
+The current application uses the relative `/api` path and Nginx reverse proxy, so it does not need
+this runtime configuration yet.
+
+
+
+## Verification performed
+
+- `npm run lint`, `npm test` and `npm run test:e2e` passed locally.
+- API and web Docker images were built; `/api/health` returned `200 OK` directly and through Nginx.
+- The Grafana alert provisioning file was loaded by Grafana, and its Loki query was accepted.
+- The GitLab pipeline has not been executed on GitLab; Trivy scanning and the commented remote
+  deployment example still need to be exercised in an appropriately configured runner.
+
+See [`AI_USAGE.md`](AI_USAGE.md) for AI tool usage and verification details.
