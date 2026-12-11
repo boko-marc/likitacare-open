@@ -1,0 +1,138 @@
+stages:
+  - validate_lint
+  - test
+  - build
+  - scan
+  - deploy
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+    - when: never
+
+lint:
+  stage: validate_lint
+  image: node:24-alpine
+  script:
+    - npm ci
+    - npm run lint
+
+compose_config:
+  stage: validate_lint
+  image: docker:27.5.1-cli
+  script:
+    - docker compose config --quiet
+
+# Docker-in-Docker requires a GitLab Runner configured for privileged jobs.
+.docker_in_docker:
+  image: docker:27.5.1-cli
+  services:
+    - name: docker:27.5.1-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+
+unit_and_e2e_tests:
+  stage: test
+  image: node:24-alpine
+  script:
+    - npm ci
+    - npm test
+    - npm run test:e2e
+
+api_healthcheck:
+  stage: test
+  extends: .docker_in_docker
+  script:
+    - docker info
+    - docker compose up --build --detach --wait --wait-timeout 60 api
+    - |
+      docker compose exec -T api node -e '
+        fetch("http://127.0.0.1:3000/api/health")
+          .then(async (response) => {
+            const body = await response.json();
+            if (!response.ok || body.status !== "ok") {
+              console.error("API health check failed:", body);
+              process.exitCode = 1;
+              return;
+            }
+            console.log("API health check passed:", body);
+          })
+          .catch((error) => {
+            console.error("API health check failed:", error);
+            process.exitCode = 1;
+            
+          });
+      '
+  after_script:
+    - docker compose down --remove-orphans
+
+build_images:
+  stage: build
+  extends: .docker_in_docker
+  script:
+    - docker info
+    - |
+      set -eu
+      DOCKERHUB_NAMESPACE="${DOCKERHUB_NAMESPACE:-likitacare}"
+      IMAGE_TAG="${CI_COMMIT_SHORT_SHA:-dev}"
+      API_IMAGE="docker.io/${DOCKERHUB_NAMESPACE}/api:${IMAGE_TAG}"
+      WEB_IMAGE="docker.io/${DOCKERHUB_NAMESPACE}/web:${IMAGE_TAG}"
+
+      docker build -f apps/api/Dockerfile -t "$API_IMAGE" .
+      docker build -f apps/web/Dockerfile -t "$WEB_IMAGE" .
+      docker save "$API_IMAGE" -o api-image.tar
+      docker save "$WEB_IMAGE" -o web-image.tar
+
+      # Pass the exact, scanned image references to later pipeline stages.
+      printf 'API_IMAGE=%s\nWEB_IMAGE=%s\n' "$API_IMAGE" "$WEB_IMAGE" > deploy.env
+  artifacts:
+    paths:
+      - api-image.tar
+      - web-image.tar
+      - deploy.env
+    reports:
+      dotenv: deploy.env
+    expire_in: 1 day
+
+image_security_scan:
+  stage: scan
+  image:
+    name: aquasec/trivy:0.59.1
+    entrypoint: [""]
+  script:
+    - trivy image --input api-image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+    - trivy image --input web-image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
+
+deploy_in_production:
+  stage: deploy
+  extends: .docker_in_docker
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+  variables:
+    DEPLOY_ENV: production
+  needs:
+    - job: build_images
+      artifacts: true
+    - job: image_security_scan
+      artifacts: false
+  script:
+    - |
+      set -eu
+      docker info
+      docker load -i api-image.tar
+      docker load -i web-image.tar
+      docker image inspect "$API_IMAGE" >/dev/null
+      docker image inspect "$WEB_IMAGE" >/dev/null
+
+      # Example only: store Docker Hub credentials as protected/masked GitLab CI variables.
+      # printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+      # docker push "$API_IMAGE"
+      # docker push "$WEB_IMAGE"
+      #
+      # Example only: SSH_PRIVATE_KEY should be a protected GitLab file variable.
+      # The production Compose file is assumed to exist on the server and use these image tags.
+      # ssh -i "$SSH_PRIVATE_KEY" "$SSH_USER@$SSH_HOST" \
+      #   "cd /opt/likitacare && export API_IMAGE='$API_IMAGE' WEB_IMAGE='$WEB_IMAGE' DEPLOY_ENV='$DEPLOY_ENV' && docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d"
+      printf 'Deployment example prepared for %s. Docker Hub push and SSH were not executed.\n' "$DEPLOY_ENV"
