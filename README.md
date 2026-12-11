@@ -3,7 +3,9 @@
 GitHub repository: [boko-marc/likitacare-open](https://github.com/boko-marc/likitacare-open)
 
 This project is based on the [provided starter repository](https://gitlab.com/maitre.imms/likitacare-open).
-! [Dashboard](image.png)
+
+
+![Dashboard](image.png)
 ## Scope
 
 This repository packages the NestJS API and Angular web application, and adds centralized
